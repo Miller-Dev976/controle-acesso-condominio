@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CondoSystem</title>
+<style>
+:root{--ink:#1e2b34;--muted:#5d6b75;--paper:#eef1f0;--panel:#fff;--line:#d3dadc;--accent:#1d5e8f;--accent-ink:#fff;--ok:#2e7d4f;--warn:#a85d12;--bad:#a93232;--plate:#2b3a45}
+@media (prefers-color-scheme:dark){:root{--ink:#e6ecef;--muted:#9aa8b1;--paper:#14191d;--panel:#1d252b;--line:#33414a;--accent:#5fa8dd;--accent-ink:#0d1a24;--ok:#6cc08b;--warn:#e0a35c;--bad:#ef8a8a;--plate:#0f1418}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+h1,h2,h3{margin:0 0 .5rem;line-height:1.2}
+h2{font-size:1.25rem}h3{font-size:1.05rem}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hidden{display:none!important}
+/* login */
+#login{min-height:100vh;display:grid;grid-template-columns:1fr 1fr}
+.plate{background:var(--plate);color:#f2f4f5;padding:4rem 3rem;display:flex;flex-direction:column;justify-content:flex-end}
+.plate h1{font-size:clamp(2.2rem,5vw,3.6rem);font-weight:700;letter-spacing:-.02em}
+.plate p{max-width:30ch;color:#b8c4cb;margin:.5rem 0 0}
+.door{padding:3rem;display:flex;flex-direction:column;justify-content:center;max-width:460px}
+@media(max-width:760px){#login{grid-template-columns:1fr}.plate{padding:2rem 1.5rem}.door{padding:1.5rem;max-width:none}}
+/* formularios */
+label{display:block;font-weight:600;margin:.8rem 0 .25rem}
+input,select{width:100%;padding:.55rem .7rem;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 1rem}
+.btn{display:inline-block;margin-top:1rem;padding:.55rem 1.1rem;border:0;border-radius:6px;background:var(--accent);color:var(--accent-ink);font-weight:600;cursor:pointer}
+.btn.sec{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.btn.sm{margin:0 .25rem 0 0;padding:.25rem .6rem;font-size:.85rem}
+.btn.bad{background:var(--bad);color:#fff}.btn.ok{background:var(--ok);color:#fff}
+.link{background:none;border:0;color:var(--accent);cursor:pointer;padding:0;text-decoration:underline}
+/* app */
+header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.7rem 1.5rem;background:var(--plate);color:#f2f4f5}
+header b{font-size:1.1rem}
+header .who{font-size:.9rem;color:#c3ced4}
+header .link{color:#f2f4f5}
+nav{display:flex;gap:.25rem;padding:0 1.5rem;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{border:0;background:none;padding:.8rem 1rem;cursor:pointer;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
+main{max-width:1100px;margin:0 auto;padding:1.5rem}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:1.25rem;margin-bottom:1.25rem}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{text-align:left;padding:.55rem .6rem;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--muted);font-weight:600}
+.tag{display:inline-block;padding:.05rem .55rem;border-radius:99px;font-size:.8rem;font-weight:600;border:1px solid currentColor}
+.SOLICITADA,.warn{color:var(--warn)}.CONFIRMADA,.good{color:var(--ok)}.CANCELADA,.bad-t{color:var(--bad)}
+.notice{padding:.7rem 1rem;border-radius:6px;border:1px solid var(--warn);color:var(--warn);margin-bottom:1rem}
+.empty{color:var(--muted);padding:1rem 0}
+#toast{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);padding:.7rem 1.2rem;border-radius:6px;background:var(--plate);color:#fff;max-width:90vw;z-index:9}
+#toast.err{background:var(--bad)}
+@media(prefers-reduced-motion:no-preference){#toast{transition:opacity .2s}}
+</style>
+</head>
+<body>
+
+<section id="login">
+  <div class="plate">
+    <h1>CondoSystem</h1>
+    <p>Reservas das áreas comuns, portaria e administração do condomínio.</p>
+  </div>
+  <div class="door">
+    <form id="fLogin">
+      <h2>Entrar</h2>
+      <label for="lEmail">E-mail</label><input id="lEmail" type="email" required autocomplete="username">
+      <label for="lSenha">Senha</label><input id="lSenha" type="password" required autocomplete="current-password">
+      <button class="btn" type="submit">Entrar</button>
+    </form>
+    <p style="margin-top:1.5rem">Mora no condomínio e ainda não tem acesso? <button class="link" id="abreCadastro" type="button">Cadastre-se como morador</button></p>
+    <form id="fCadastro" class="hidden">
+      <h2>Cadastro de morador</h2>
+      <p class="empty" style="padding:0">Após o cadastro, o síndico precisa aprovar seu acesso.</p>
+      <label for="cNome">Nome completo</label><input id="cNome" required>
+      <div class="row">
+        <div><label for="cCpf">CPF</label><input id="cCpf" placeholder="000.000.000-00" required></div>
+        <div><label for="cUnidade">Unidade</label><select id="cUnidade" required></select></div>
+      </div>
+      <label for="cEmail">E-mail</label><input id="cEmail" type="email" required>
+      <label for="cSenha">Senha (mín. 6 caracteres)</label><input id="cSenha" type="password" minlength="6" required>
+      <button class="btn" type="submit">Enviar cadastro</button>
+      <button class="btn sec" type="button" id="fechaCadastro">Voltar</button>
+    </form>
+  </div>
+</section>
+
+<section id="app" class="hidden">
+  <header>
+    <b>CondoSystem</b>
+    <span><span class="who" id="quem"></span> &nbsp; <button class="link" id="sair">Sair</button></span>
+  </header>
+  <nav id="menu" role="tablist"></nav>
+  <main id="conteudo"></main>
+</section>
+<div id="toast" class="hidden" role="status"></div>
+
+<script>
+let auth = null, eu = null;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dt = s => s ? s.replace('T', ' ').slice(0, 16) : '';
+const brl = n => Number(n || 0).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
+const hoje = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+
+function toast(msg, erro) {
+  const t = $('#toast'); t.textContent = msg; t.className = erro ? 'err' : '';
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.className = 'hidden', 4000);
+}
+
+async function api(path, method = 'GET', body) {
+  const h = {'Content-Type': 'application/json'};
+  if (auth) h.Authorization = auth;
+  const r = await fetch('/api' + path, {method, headers: h, body: body ? JSON.stringify(body) : undefined});
+  const txt = await r.text();
+  const data = txt ? JSON.parse(txt) : null;
+  if (!r.ok) throw new Error(data?.erro || data?.message || ('Erro ' + r.status));
+  return data;
+}
+const run = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
+
+/* ---------- login / cadastro ---------- */
+$('#abreCadastro').onclick = run(async () => {
+  const u = await api('/unidades/publicas');
+  $('#cUnidade').innerHTML = u.map(x => `<option value="${x.id}">${esc(x.numero)}</option>`).join('');
+  $('#fCadastro').classList.remove('hidden'); $('#fLogin').classList.add('hidden');
+});
+$('#fechaCadastro').onclick = () => { $('#fCadastro').classList.add('hidden'); $('#fLogin').classList.remove('hidden'); };
+
+$('#fCadastro').onsubmit = run(async e => {
+  e.preventDefault();
+  await api('/cadastro/morador', 'POST', {nome: $('#cNome').value, cpf: $('#cCpf').value, email: $('#cEmail').value,
+    senha: $('#cSenha').value, unidadeId: +$('#cUnidade').value});
+  toast('Cadastro enviado. Aguarde a aprovação do síndico.');
+  $('#fechaCadastro').click();
+});
+
+$('#fLogin').onsubmit = run(async e => {
+  e.preventDefault();
+  auth = 'Basic ' + btoa(unescape(encodeURIComponent($('#lEmail').value + ':' + $('#lSenha').value)));
+  try { eu = await api('/auth/me'); } catch (err) { auth = null; throw new Error('E-mail ou senha incorretos, ou cadastro ainda não aprovado.'); }
+  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  $('#quem').textContent = `${eu.nome} (${eu.perfil.toLowerCase()}${eu.unidade ? ', unidade ' + eu.unidade : ''})`;
+  montaMenu();
+});
+$('#sair').onclick = () => location.reload();
+
+/* ---------- menu por perfil ---------- */
+const ABAS = {
+  MORADOR:  [['Reservar', vReservar], ['Minhas reservas', vMinhas]],
+  PORTEIRO: [['Reservas do dia', vDia], ['Entrada de visitante', vEntrada], ['Visitantes no condomínio', vPresentes]],
+  SINDICO:  [['Reservas', vReservasSindico], ['Usuários', vUsuarios], ['Taxas', vTaxas], ['Áreas e unidades', vEstrutura], ['Portaria', vPresentes]]
+};
+function montaMenu() {
+  const abas = ABAS[eu.perfil];
+  $('#menu').innerHTML = abas.map((a, i) => `<button role="tab" data-i="${i}">${a[0]}</button>`).join('');
+  $('#menu').onclick = e => { const b = e.target.closest('button'); if (b) abre(+b.dataset.i); };
+  abre(0);
+}
+const abre = run(async i => {
+  [...$('#menu').children].forEach((b, k) => b.setAttribute('aria-selected', k == i));
+  await ABAS[eu.perfil][i][1]();
+});
+const tela = html => $('#conteudo').innerHTML = html;
+const tabela = (cols, linhas, vazio) => linhas.length
+  ? `<div class="scroll"><table><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>`
+  : `<p class="empty">${vazio}</p>`;
+const tag = s => `<span class="tag ${s}">${s.charAt(0) + s.slice(1).toLowerCase()}</span>`;
+
+/* ---------- MORADOR ---------- */
+async function vReservar() {
+  const [areas, me] = await Promise.all([api('/areas'), api('/auth/me')]);
+  const bloqueado = me.taxaPendente > 0;
+  tela(`<div class="card"><h2>Nova reserva</h2>
+    ${bloqueado ? `<div class="notice">Você tem ${brl(me.taxaPendente)} em taxas pendentes. Quite com o síndico para voltar a reservar.</div>` : ''}
+    <form id="f"><div class="row">
+      <div><label for="a">Área comum</label><select id="a" required>${areas.map(a => `<option value="${a.id}">${esc(a.nome)} (até ${a.capacidade} pessoas)</option>`).join('')}</select></div>
+      <div><label for="n">Convidados</label><input id="n" type="number" min="0" placeholder="Opcional"></div>
+      <div><label for="i">Início</label><input id="i" type="datetime-local" required></div>
+      <div><label for="f2">Fim</label><input id="f2" type="datetime-local" required></div>
+    </div><button class="btn" ${bloqueado ? 'disabled' : ''}>Solicitar reserva</button></form></div>
+    <div class="card"><h3>Horários ocupados</h3><label for="dia">Dia</label><input id="dia" type="date" value="${hoje()}" style="max-width:200px"><div id="ocup"></div></div>`);
+  const ocupados = run(async () => {
+    const l = await api(`/reservas/area/${$('#a').value}?data=${$('#dia').value}`);
+    $('#ocup').innerHTML = tabela(['Início', 'Fim', 'Situação'], l.map(r => `<tr><td>${dt(r.inicio)}</td><td>${dt(r.fim)}</td><td>${tag(r.status)}</td></tr>`), 'Nenhuma reserva neste dia.');
+  });
+  $('#a').onchange = $('#dia').onchange = ocupados; ocupados();
+  $('#f').onsubmit = run(async e => {
+    e.preventDefault();
+    await api('/reservas', 'POST', {areaId: +$('#a').value, inicio: $('#i').value, fim: $('#f2').value,
+      numeroConvidados: $('#n').value === '' ? null : +$('#n').value});
+    toast('Reserva solicitada. Aguarde a confirmação do síndico.'); ocupados();
+  });
+}
+async function vMinhas() {
+  const l = await api('/reservas/minhas');
+  tela(`<div class="card"><h2>Minhas reservas</h2>${tabela(['Área', 'Início', 'Fim', 'Situação', ''],
+    l.map(r => `<tr><td>${esc(r.area)}</td><td>${dt(r.inicio)}</td><td>${dt(r.fim)}</td><td>${tag(r.status)}</td>
+      <td>${r.status !== 'CANCELADA' ? `<button class="btn sm bad" data-c="${r.id}">Cancelar</button>` : ''}</td></tr>`), 'Você ainda não fez reservas.')}</div>`);
+  $('#conteudo').onclick = run(async e => { const b = e.target.closest('[data-c]'); if (!b) return;
+    await api(`/reservas/${b.dataset.c}/cancelar`, 'PATCH'); toast('Reserva cancelada.'); vMinhas(); });
+}
+
+/* ---------- PORTEIRO ---------- */
+async function vDia() {
+  tela(`<div class="card"><h2>Reservas do dia</h2><label for="d">Dia</label><input id="d" type="date" value="${hoje()}" style="max-width:200px"><div id="t"></div></div>`);
+  const carrega = run(async () => {
+    const l = (await api(`/reservas?data=${$('#d').value}`)).filter(r => r.status !== 'CANCELADA');
+    $('#t').innerHTML = tabela(['Área', 'Morador', 'Unidade', 'Início', 'Fim', 'Situação'],
+      l.map(r => `<tr><td>${esc(r.area)}</td><td>${esc(r.morador)}</td><td>${esc(r.unidade)}</td><td>${dt(r.inicio)}</td><td>${dt(r.fim)}</td><td>${tag(r.status)}</td></tr>`), 'Sem reservas neste dia.');
+  });
+  $('#d').onchange = carrega; carrega();
+}
+async function vEntrada() {
+  const un = await api('/unidades');
+  tela(`<div class="card"><h2>Entrada de visitante</h2><form id="f"><div class="row">
+    <div><label for="n">Nome do visitante</label><input id="n" required></div>
+    <div><label for="doc">Documento</label><input id="doc"></div>
+    <div><label for="u">Unidade visitada</label><select id="u" required>${un.map(x => `<option value="${x.id}">${esc(x.numero)}</option>`).join('')}</select></div>
+    <div><label for="r">Nº da reserva (convidado de festa)</label><input id="r" type="number" min="1" placeholder="Opcional"></div>
+    </div><button class="btn">Registrar entrada</button></form></div>`);
+  $('#f').onsubmit = run(async e => { e.preventDefault();
+    await api('/acessos', 'POST', {nomeVisitante: $('#n').value, documento: $('#doc').value || null,
+      unidadeId: +$('#u').value, reservaId: $('#r').value ? +$('#r').value : null});
+    toast('Entrada registrada.'); e.target.reset(); });
+}
+async function vPresentes() {
+  const l = await api('/acessos?somenteAbertos=true');
+  const pode = eu.perfil === 'PORTEIRO';
+  tela(`<div class="card"><h2>Visitantes no condomínio</h2>${tabela(['Visitante', 'Documento', 'Unidade', 'Reserva', 'Entrada', pode ? '' : 'Porteiro'],
+    l.map(a => `<tr><td>${esc(a.nomeVisitante)}</td><td>${esc(a.documento)}</td><td>${esc(a.unidade)}</td><td>${a.reservaId ?? ''}</td><td>${dt(a.entrada)}</td>
+      <td>${pode ? `<button class="btn sm" data-s="${a.id}">Registrar saída</button>` : esc(a.porteiro)}</td></tr>`), 'Nenhum visitante dentro do condomínio.')}</div>`);
+  $('#conteudo').onclick = run(async e => { const b = e.target.closest('[data-s]'); if (!b) return;
+    await api(`/acessos/${b.dataset.s}/saida`, 'PATCH'); toast('Saída registrada.'); vPresentes(); });
+}
+
+/* ---------- SÍNDICO ---------- */
+async function vReservasSindico() {
+  tela(`<div class="card"><h2>Reservas</h2><label for="s">Situação</label>
+    <select id="s" style="max-width:220px"><option value="">Todas</option><option selected value="SOLICITADA">Solicitadas</option><option value="CONFIRMADA">Confirmadas</option><option value="CANCELADA">Canceladas</option></select><div id="t"></div></div>`);
+  const carrega = run(async () => {
+    const l = await api('/reservas' + ($('#s').value ? '?status=' + $('#s').value : ''));
+    $('#t').innerHTML = tabela(['Nº', 'Área', 'Morador', 'Unidade', 'Início', 'Fim', 'Situação', ''],
+      l.map(r => `<tr><td>${r.id}</td><td>${esc(r.area)}</td><td>${esc(r.morador)}</td><td>${esc(r.unidade)}</td><td>${dt(r.inicio)}</td><td>${dt(r.fim)}</td><td>${tag(r.status)}</td><td>
+        ${r.status === 'SOLICITADA' ? `<button class="btn sm ok" data-ok="${r.id}">Confirmar</button>` : ''}
+        ${r.status !== 'CANCELADA' ? `<button class="btn sm bad" data-c="${r.id}">Cancelar</button>` : ''}</td></tr>`), 'Nenhuma reserva nesta situação.');
+  });
+  $('#s').onchange = carrega; carrega();
+  $('#conteudo').onclick = run(async e => { const b = e.target.closest('[data-ok],[data-c]'); if (!b) return;
+    if (b.dataset.ok) await api(`/reservas/${b.dataset.ok}/confirmar`, 'PATCH'); else await api(`/reservas/${b.dataset.c}/cancelar`, 'PATCH');
+    toast('Reserva atualizada.'); carrega(); });
+}
+async function vUsuarios() {
+  const [l, un] = await Promise.all([api('/usuarios'), api('/unidades')]);
+  tela(`<div class="card"><h2>Novo cadastro</h2><form id="f"><div class="row">
+      <div><label for="n">Nome</label><input id="n" required></div>
+      <div><label for="cpf">CPF</label><input id="cpf" placeholder="000.000.000-00" required></div>
+      <div><label for="e">E-mail</label><input id="e" type="email" required></div>
+      <div><label for="p">Senha inicial</label><input id="p" type="password" minlength="6" required></div>
+      <div><label for="pf">Perfil</label><select id="pf"><option>MORADOR</option><option>PORTEIRO</option><option>SINDICO</option></select></div>
+      <div id="wu"><label for="u">Unidade</label><select id="u">${un.map(x => `<option value="${x.id}">${esc(x.numero)}</option>`).join('')}</select></div>
+    </div><button class="btn">Cadastrar</button></form></div>
+    <div class="card"><h2>Usuários</h2>${tabela(['Nome', 'Perfil', 'Unidade', 'E-mail', 'Acesso', ''],
+      l.map(u => `<tr><td>${esc(u.nome)}</td><td>${u.perfil.toLowerCase()}</td><td>${esc(u.unidade)}</td><td>${esc(u.email)}</td>
+        <td>${u.ativo ? '<span class="tag good">Ativo</span>' : '<span class="tag warn">Pendente/bloqueado</span>'}</td>
+        <td><button class="btn sm ${u.ativo ? 'bad' : 'ok'}" data-a="${u.id}" data-v="${!u.ativo}">${u.ativo ? 'Bloquear' : 'Aprovar'}</button></td></tr>`), 'Nenhum usuário.')}</div>`);
+  const toggle = () => $('#wu').classList.toggle('hidden', $('#pf').value !== 'MORADOR'); $('#pf').onchange = toggle;
+  $('#f').onsubmit = run(async e => { e.preventDefault();
+    await api('/usuarios', 'POST', {nome: $('#n').value, cpf: $('#cpf').value, email: $('#e').value, senha: $('#p').value,
+      perfil: $('#pf').value, unidadeId: $('#pf').value === 'MORADOR' ? +$('#u').value : null});
+    toast('Usuário cadastrado.'); vUsuarios(); });
+  $('#conteudo').onclick = run(async e => { const b = e.target.closest('[data-a]'); if (!b) return;
+    await api(`/usuarios/${b.dataset.a}/ativo`, 'PATCH', {ativo: b.dataset.v === 'true'}); vUsuarios(); });
+}
+async function vTaxas() {
+  const l = await api('/usuarios?perfil=MORADOR');
+  tela(`<div class="card"><h2>Taxas dos moradores</h2>${tabela(['Morador', 'Unidade', 'Taxa pendente', 'Situação', ''],
+    l.map(u => `<tr><td>${esc(u.nome)}</td><td>${esc(u.unidade)}</td><td>${brl(u.taxaPendente)}</td>
+      <td>${u.taxaPendente > 0 ? '<span class="tag bad-t">Inadimplente</span>' : '<span class="tag good">Em dia</span>'}</td>
+      <td><button class="btn sm sec" data-l="${u.id}">Lançar taxa</button>${u.taxaPendente > 0 ? `<button class="btn sm ok" data-q="${u.id}">Quitar</button>` : ''}</td></tr>`), 'Nenhum morador.')}</div>`);
+  $('#conteudo').onclick = run(async e => { const b = e.target.closest('[data-l],[data-q]'); if (!b) return;
+    const v = parseFloat((prompt('Valor em R$:') || '').replace(',', '.')); if (!(v > 0)) return;
+    await api(`/usuarios/${b.dataset.l || b.dataset.q}/${b.dataset.l ? 'taxa' : 'quitar'}`, 'POST', {valor: v});
+    toast('Taxa atualizada.'); vTaxas(); });
+}
+async function vEstrutura() {
+  const [areas, un] = await Promise.all([api('/areas?somenteAtivas=false'), api('/unidades')]);
+  tela(`<div class="card"><h2>Áreas comuns</h2>${tabela(['Nome', 'Capacidade', 'Descrição', 'Situação', ''],
+    areas.map(a => `<tr><td>${esc(a.nome)}</td><td>${a.capacidade}</td><td>${esc(a.descricao)}</td>
+      <td>${a.ativa ? '<span class="tag good">Ativa</span>' : '<span class="tag warn">Inativa</span>'}</td>
+      <td><button class="btn sm sec" data-t="${a.id}" data-v="${!a.ativa}">${a.ativa ? 'Desativar' : 'Ativar'}</button></td></tr>`), 'Nenhuma área.')}
+    <form id="fa"><div class="row"><div><label for="an">Nome</label><input id="an" required></div>
+    <div><label for="ac">Capacidade</label><input id="ac" type="number" min="1" required></div>
+    <div><label for="ad">Descrição</label><input id="ad"></div></div><button class="btn">Adicionar área</button></form></div>
+    <div class="card"><h2>Unidades</h2><p>${un.map(x => `<span class="tag">${esc(x.numero)}</span>`).join(' ') || 'Nenhuma unidade.'}</p>
+    <form id="fu"><label for="un">Número da nova unidade</label><input id="un" required style="max-width:220px"><button class="btn">Adicionar unidade</button></form></div>`);
+  $('#fa').onsubmit = run(async e => { e.preventDefault();
+    await api('/areas', 'POST', {nome: $('#an').value, capacidade: +$('#ac').value, descricao: $('#ad').value || null}); vEstrutura(); });
+  $('#fu').onsubmit = run(async e => { e.preventDefault(); await api('/unidades', 'POST', {numero: $('#un').value}); vEstrutura(); });
+  $('#conteudo').onclick = run(async e => { const b = e.target.closest('[data-t]'); if (!b) return;
+    await api(`/areas/${b.dataset.t}/ativa`, 'PATCH', {ativo: b.dataset.v === 'true'}); vEstrutura(); });
+}
+</script>
+</body>
+</html>
