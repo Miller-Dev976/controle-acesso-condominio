@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -130,13 +130,13 @@
 
             <form id="loginForm" class="form-login">
                 <div class="form-group">
-                    <label for="username">Usuário</label>
-                    <input type="text" name="username" id="username" placeholder="Digite seu usuário" required>
+                    <label for="email">E-mail</label>
+                    <input type="email" name="email" id="email" placeholder="Digite seu e-mail" autocomplete="username" required>
                 </div>
                 
                 <div class="form-group">
                     <label for="password">Senha</label>
-                    <input type="password" name="password" id="password" placeholder="Digite sua senha" required>
+                    <input type="password" name="password" id="password" placeholder="Digite sua senha" autocomplete="current-password" required>
                 </div>
                 
                 <button type="submit" class="btn-login" id="btnLogin">Entrar</button>
@@ -144,67 +144,38 @@
         </div>
     </div>
 
+    <script src="js/api.js"></script>
     <script>
         const form = document.getElementById('loginForm');
         const btnLogin = document.getElementById('btnLogin');
         const errorMessage = document.getElementById('errorMessage');
 
+        // já logado nesta aba? vai direto para a página do perfil
+        if (Sessao.auth() && Sessao.usuario()) {
+            location.href = paginaInicial(Sessao.perfil());
+        }
+
         form.addEventListener('submit', async (e) => {
-            // Previne o submit padrão do HTML
             e.preventDefault();
-            
-            // Desabilita botão e mostra loading
+
             btnLogin.disabled = true;
             btnLogin.textContent = 'Entrando...';
             errorMessage.classList.remove('show');
-            
-            const username = document.getElementById('username').value;
-            const password = document.getElementById('password').value;
-            
+
+            const email = document.getElementById('email').value.trim().toLowerCase();
+            const senha = document.getElementById('password').value;
+
             try {
-                // Chama nossa API REST (não mais o form tradicional)
-                const response = await fetch('http://localhost:8080/api/auth/login', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ username, password })
-                });
-                
-                if (!response.ok) {
-                    if (response.status === 401) {
-                        throw new Error('Usuário ou senha inválidos');
-                    }
-                    throw new Error('Erro ao fazer login');
-                }
-                
-                const data = await response.json();
-                
-                // Salva o token JWT no localStorage
-                localStorage.setItem('token', data.token);
-                localStorage.setItem('perfil', data.perfil);
-                
-                // Redireciona baseado no perfil
-                switch(data.perfil) {
-                    case 'PORTARIA':
-                        window.location.href = '/pages/portaria.html';
-                        break;
-                    case 'ADMIN':
-                        window.location.href = '/pages/dashboard.html';
-                        break;
-                    case 'MORADOR':
-                        window.location.href = '/pages/dashboard.html';
-                        break;
-                    default:
-                        window.location.href = '/pages/dashboard.html';
-                }
-                
+                // O backend usa HTTP Basic: se e-mail/senha estiverem certos, /api/auth/me devolve o usuário
+                const auth = btoa(unescape(encodeURIComponent(`${email}:${senha}`)));
+                const usuario = await api('/api/auth/me', { auth });
+
+                Sessao.salvar(email, senha, usuario);
+                // perfis do banco: SINDICO, PORTEIRO, MORADOR
+                location.href = paginaInicial(usuario.perfil);
             } catch (error) {
-                // Mostra mensagem de erro
                 errorMessage.textContent = error.message;
                 errorMessage.classList.add('show');
-                
-                // Reabilita botão
                 btnLogin.disabled = false;
                 btnLogin.textContent = 'Entrar';
             }

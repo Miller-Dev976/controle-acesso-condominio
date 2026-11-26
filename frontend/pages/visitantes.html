@@ -6,7 +6,7 @@
     <title>Visitantes</title>
    <link href="https://fonts.googleapis.com/css?family=Jost:400,500,600,700" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
-</head> 
+</head>
  <body>
   <!-- ---------- Felipe | HTML | Header e menu ---------- -->
     <header>
@@ -23,22 +23,22 @@
         </div>
         <button class="botao-sair">Sair</button>
     </header>
- 
+
     <main class="conteudo">
   <!-- ---------- Felipe | HTML | Título da página ---------- -->
         <div class="topo-pagina">
             <div>
                 <h1>Visitantes</h1>
-                <p>Visitantes, prestadores e entregadores</p>
+                <p>Quem já passou pela portaria (montado a partir dos registros de acesso)</p>
             </div>
             <div class="topo-acoes">
                 <input type="search" class="input-busca" id="busca" placeholder="Buscar por nome ou documento">
-                <button class="btn btn-primario" id="btnNovo">+ Novo visitante</button>
+                <button class="btn btn-primario" id="btnNovo">+ Registrar entrada</button>
             </div>
         </div>
-  <!-- ---------- Felipe | HTML | Formulário enxuto ---------- -->
+  <!-- ---------- Felipe | HTML | Formulário enxuto (só porteiro) ---------- -->
         <section class="card oculto" id="cardForm">
-            <h2>Novo visitante</h2>
+            <h2>Registrar entrada de visitante</h2>
             <form id="formVisitante">
                 <div class="form-grid">
                     <div class="form-group">
@@ -47,24 +47,20 @@
                     </div>
                     <div class="form-group">
                         <label for="documento">Documento</label>
-                        <input type="text" id="documento" placeholder="RG ou CPF" required>
+                        <input type="text" id="documento" placeholder="RG ou CPF">
                     </div>
                     <div class="form-group">
-                        <label for="tipo">Tipo</label>
-                        <select id="tipo" required>
-                            <option value="VISITANTE">Visitante</option>
-                            <option value="PRESTADOR">Prestador</option>
-                            <option value="ENTREGADOR">Entregador</option>
-                        </select>
+                        <label for="unidade">Unidade visitada</label>
+                        <select id="unidade" required></select>
                     </div>
                 </div>
                 <div class="form-acoes">
                     <button type="button" class="btn btn-secundario" id="btnCancelar">Cancelar</button>
-                    <button type="submit" class="btn btn-primario">Cadastrar</button>
+                    <button type="submit" class="btn btn-primario">Registrar entrada</button>
                 </div>
             </form>
         </section>
- 
+
         <section class="card">
             <!-- ---------- Felipe | HTML | Tabela ---------- -->
             <div class="tabela-container">
@@ -73,7 +69,8 @@
                         <tr>
                             <th>Nome</th>
                             <th>Documento</th>
-                            <th>Tipo</th>
+                            <th>Última unidade</th>
+                            <th>Visitas</th>
                             <th>Última visita</th>
                             <th>Ações</th>
                         </tr>
@@ -82,88 +79,83 @@
                 </table>
             </div>
         </section>
- 
+
     </main>
- 
-    <!-- Dados fictícios: vêm do js/mock.js (feito por outra pessoa do grupo) -->
-    <script src="../js/mock.js"></script>
+
+    <!-- Conexão com o backend (login, chamadas à API e funções comuns) -->
+    <script src="../js/api.js"></script>
     <script>
- // Felipe | JS | Dados 
-        // Usa VISITANTES_MOCK do js/mock.js (formato do contrato-api.md):
-        //   { id, nome, documento, tipo: "VISITANTE"|"PRESTADOR"|"ENTREGADOR", ultimaVisita: "2026-11-06" }
-        // Se o mock.js não carregar, a página abre com a tabela vazia, sem erro
-        let visitantes = typeof VISITANTES_MOCK !== "undefined" ? VISITANTES_MOCK : [];
-//  Felipe | JS | Funções de apoio
-        function proximoId(lista) {
-            return lista.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+ // Felipe | JS | Dados
+        // O banco não tem tabela de visitantes: a lista é montada a partir de
+        //   GET  /api/acessos  -> [{ id, nomeVisitante, documento, unidadeId, unidade, entrada, saida, porteiro }]
+        // agrupando por documento (ou nome, quando não há documento).
+        // Nova entrada: POST /api/acessos { nomeVisitante, documento, unidadeId } (só porteiro).
+        const usuario = protegerPagina(["PORTEIRO", "SINDICO"]);
+        const ehPorteiro = usuario.perfil === "PORTEIRO";
+
+        let visitantes = [];
+        let unidades = [];
+
+        function chaveVisitante(a) {
+            const doc = (a.documento || "").replace(/\D/g, "");
+            return doc ? "doc:" + doc : "nome:" + a.nomeVisitante.trim().toLowerCase();
         }
- 
-        // "2026-11-06" -> "06/11/2026"  |  "2026-11-06T12:05" -> "06/11/2026 12:05"
-        function formatarData(iso) {
-            if (!iso) return "-";
-            const [data, hora] = iso.split("T");
-            const [ano, mes, dia] = data.split("-");
-            return `${dia}/${mes}/${ano}${hora ? " " + hora.slice(0, 5) : ""}`;
+
+        function agruparVisitantes(acessos) {
+            const mapa = new Map();
+            acessos.forEach(a => {
+                const chave = chaveVisitante(a);
+                const v = mapa.get(chave);
+                if (!v) {
+                    mapa.set(chave, {
+                        chave, nome: a.nomeVisitante, documento: a.documento || "",
+                        unidadeId: a.unidadeId, unidade: a.unidade, ultimaVisita: a.entrada, visitas: 1
+                    });
+                } else {
+                    v.visitas++;
+                    if (a.entrada > v.ultimaVisita) {
+                        Object.assign(v, { nome: a.nomeVisitante, unidadeId: a.unidadeId, unidade: a.unidade, ultimaVisita: a.entrada });
+                    }
+                }
+            });
+            return [...mapa.values()];
         }
- 
-        // data de hoje no mesmo formato do mock: "2026-11-11"
-        function hojeISO() {
-            const d = new Date();
-            const pad = n => String(n).padStart(2, "0");
-            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-        }
- 
-        // evita que texto digitado vire HTML na tabela
-        function esc(texto) {
-            return String(texto ?? "").replace(/[&<>"']/g, c => ({
-                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-            }[c]));
-        }
- 
-        // toast: tipo = "sucesso" | "erro"
-        function mostrarToast(mensagem, tipo = "sucesso") {
-            let area = document.querySelector(".toast-area");
-            if (!area) {
-                area = document.createElement("div");
-                area.className = "toast-area";
-                document.body.appendChild(area);
-            }
-            const toast = document.createElement("div");
-            toast.className = `toast toast-${tipo}`;
-            toast.textContent = mensagem;
-            area.appendChild(toast);
-            setTimeout(() => toast.classList.add("saindo"), 3200);
-            setTimeout(() => toast.remove(), 3600);
-        }
-//  Felipe | JS | Página: visitantes 
+
+//  Felipe | JS | Página: visitantes
         const cardForm = document.getElementById("cardForm");
         const form = document.getElementById("formVisitante");
         const tabela = document.getElementById("tabelaVisitantes");
         const campoBusca = document.getElementById("busca");
- 
-        const TIPOS = {
-            VISITANTE:  { texto: "Visitante",  classe: "badge-visitante" },
-            PRESTADOR:  { texto: "Prestador",  classe: "badge-prestador" },
-            ENTREGADOR: { texto: "Entregador", classe: "badge-entregador" }
-        };
+        const selectUnidade = document.getElementById("unidade");
+        const btnNovo = document.getElementById("btnNovo");
+
+        if (!ehPorteiro) btnNovo.remove(); // síndico só consulta
+
          // ---------- Felipe | JS | abrir / fechar formulário ----------
-        document.getElementById("btnNovo").addEventListener("click", () => {
-            cardForm.classList.toggle("oculto");
-            if (!cardForm.classList.contains("oculto")) document.getElementById("nome").focus();
+        function abrirForm(visitante) {
+            form.reset();
+            if (visitante) {
+                document.getElementById("nome").value = visitante.nome;
+                document.getElementById("documento").value = visitante.documento;
+                selectUnidade.value = visitante.unidadeId;
+            }
+            cardForm.classList.remove("oculto");
+            (visitante ? selectUnidade : document.getElementById("nome")).focus();
+        }
+        btnNovo.addEventListener("click", () => {
+            if (cardForm.classList.contains("oculto")) abrirForm(null);
+            else cardForm.classList.add("oculto");
         });
         document.getElementById("btnCancelar").addEventListener("click", () => {
             form.reset();
             cardForm.classList.add("oculto");
         });
+
 // ---------- Felipe | JS | tabela + busca ----------
-        function badgeTipo(tipo) {
-            const t = TIPOS[tipo] || { texto: tipo, classe: "" };
-            return `<span class="badge ${t.classe}">${esc(t.texto)}</span>`;
-        }
         function renderizarTabela() {
             const termo = campoBusca.value.trim().toLowerCase();
             const termoDigitos = termo.replace(/\D/g, "");
- 
+
             const lista = visitantes
                 .filter(v =>
                     v.nome.toLowerCase().includes(termo) ||
@@ -171,75 +163,67 @@
                     (termoDigitos && v.documento.replace(/\D/g, "").includes(termoDigitos))
                 )
                 .sort((a, b) => (b.ultimaVisita || "").localeCompare(a.ultimaVisita || ""));
-  if (lista.length === 0) {
-                tabela.innerHTML = `<tr><td colspan="5" class="vazio">Nenhum visitante encontrado</td></tr>`;
+            if (lista.length === 0) {
+                tabela.innerHTML = `<tr><td colspan="6" class="vazio">Nenhum visitante encontrado</td></tr>`;
                 return;
             }
             tabela.innerHTML = lista.map(v => `
                 <tr>
                     <td>${esc(v.nome)}</td>
-                    <td>${esc(v.documento)}</td>
-                    <td>${badgeTipo(v.tipo)}</td>
-                    <td>${v.ultimaVisita ? formatarData(v.ultimaVisita) : "Nunca"}</td>
-                    <td>
-                        <div class="acoes">
-                            <button class="btn btn-secundario btn-pequeno" data-acao="entrada" data-id="${v.id}">Registrar entrada</button>
-                            <button class="btn btn-perigo btn-pequeno" data-acao="excluir" data-id="${v.id}">Excluir</button>
-                        </div>
-                    </td>
+                    <td>${esc(v.documento) || "-"}</td>
+                    <td>${esc(v.unidade)}</td>
+                    <td>${v.visitas}</td>
+                    <td>${formatarDataHora(v.ultimaVisita)}</td>
+                    <td>${ehPorteiro
+                        ? `<div class="acoes"><button class="btn btn-secundario btn-pequeno" data-chave="${esc(v.chave)}">Registrar entrada</button></div>`
+                        : "-"}</td>
                 </tr>
             `).join("");
         }
         campoBusca.addEventListener("input", renderizarTabela);
- 
+
+        // "Registrar entrada" na linha: abre o formulário já preenchido (porteiro confere a unidade)
         tabela.addEventListener("click", (e) => {
-            const botao = e.target.closest("button[data-acao]");
+            const botao = e.target.closest("button[data-chave]");
             if (!botao) return;
-            const id = Number(botao.dataset.id);
-            const visitante = visitantes.find(v => v.id === id);
- 
-            if (botao.dataset.acao === "entrada") {
-                visitante.ultimaVisita = hojeISO();
-                mostrarToast(`Entrada de ${visitante.nome} registrada`);
-            } else if (botao.dataset.acao === "excluir") {
-                visitantes = visitantes.filter(v => v.id !== id);
-                mostrarToast(`${visitante.nome} removido`);
-            }
-            renderizarTabela();
-
-            });
-            // ---------- Felipe | JS | cadastrar ----------
-        form.addEventListener("submit", (e) => {
-            e.preventDefault();
-            const nome = document.getElementById("nome").value.trim();
-            const documento = document.getElementById("documento").value.trim();
-            const tipo = document.getElementById("tipo").value;
- 
-            const jaExiste = visitantes.some(v =>
-                v.documento.replace(/\D/g, "") === documento.replace(/\D/g, "")
-            );
-            if (jaExiste) {
-                mostrarToast("Já existe um visitante com esse documento", "erro");
-                return;
-            }
-            visitantes.push({
-                id: proximoId(visitantes),
-                nome,
-                documento,
-                tipo,
-                ultimaVisita: hojeISO()
-            });
- 
-            mostrarToast(`${TIPOS[tipo].texto} ${nome} cadastrado`);
-            form.reset();
-            campoBusca.value = "";
-            document.getElementById("nome").focus(); // mantém aberto para o próximo cadastro rápido
-            renderizarTabela();
+            abrirForm(visitantes.find(v => v.chave === botao.dataset.chave));
         });
- 
-        renderizarTabela();
 
+            // ---------- Felipe | JS | registrar entrada ----------
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const nomeVisitante = document.getElementById("nome").value.trim();
+            const documento = document.getElementById("documento").value.trim() || null;
+            const unidadeId = Number(selectUnidade.value);
+
+            try {
+                await api("/api/acessos", { metodo: "POST", corpo: { nomeVisitante, documento, unidadeId } });
+                mostrarToast(`Entrada de ${nomeVisitante} registrada`);
+                form.reset();
+                cardForm.classList.add("oculto");
+                campoBusca.value = "";
+                await carregar();
+            } catch (erro) {
+                mostrarToast(erro.message, "erro");
+            }
+        });
+
+        // ---------- Felipe | JS | carregar do backend ----------
+        async function carregar() {
+            try {
+                const [acessos, lista] = await Promise.all([api("/api/acessos"), api("/api/unidades")]);
+                unidades = lista;
+                selectUnidade.innerHTML = `<option value="">Selecione a unidade</option>` +
+                    unidades.map(u => `<option value="${u.id}">${esc(u.numero)}</option>`).join("");
+                visitantes = agruparVisitantes(acessos);
+                renderizarTabela();
+            } catch (erro) {
+                tabela.innerHTML = `<tr><td colspan="6" class="vazio">${esc(erro.message)}</td></tr>`;
+            }
+        }
+
+        carregar();
     </script>
-   
+
 </body>
 </html>

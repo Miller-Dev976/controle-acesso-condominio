@@ -22,9 +22,12 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http.csrf(csrf -> csrf.disable())
+            .cors(Customizer.withDefaults())   // usa o CorsConfigurationSource de WebConfig
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
-                .requestMatchers("/", "/index.html", "/favicon.ico").permitAll()
+                .requestMatchers("/", "/index.html", "/favicon.ico", "/error").permitAll()
+                .requestMatchers("/app/**").permitAll()   // páginas do frontend/ (os dados continuam protegidos)
+                .requestMatchers(HttpMethod.OPTIONS, "/api/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/cadastro/morador").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/unidades/publicas").permitAll()
                 .anyRequest().authenticated())

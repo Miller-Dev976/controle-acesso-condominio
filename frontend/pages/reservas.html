@@ -33,17 +33,13 @@
                 <p>Salão de festas, churrasqueira e quadra</p>
             </div>
         </div>
- <!-- ---------- Felipe | HTML | Seletor de área (cards gerados pelo mock.js) ---------- -->
+ <!-- ---------- Felipe | HTML | Seletor de área (cards gerados a partir de /api/areas) ---------- -->
         <div class="areas-grid" id="areas"></div>
  
-        <section class="card">
+        <section class="card" id="cardNovaReserva">
             <h2>Nova reserva · <span id="areaSelecionadaNome">selecione uma área</span></h2>
             <form id="formReserva">
                 <div class="form-grid">
-                    <div class="form-group">
-                        <label for="morador">Morador</label>
-                        <select id="morador" required></select>
-                    </div>
                     <div class="form-group">
                         <label for="inicio">Início</label>
                         <input type="datetime-local" id="inicio" required>
@@ -51,6 +47,10 @@
                     <div class="form-group">
                         <label for="fim">Fim</label>
                         <input type="datetime-local" id="fim" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="convidados">Convidados</label>
+                        <input type="number" id="convidados" min="0" placeholder="Opcional">
                     </div>
                 </div>
                 <div class="form-acoes">
@@ -79,105 +79,66 @@
         </section>
  
     </main>
-    <!-- Dados fictícios: vêm do js/mock.js (feito por outra pessoa do grupo) -->
-    <script src="../js/mock.js"></script>
+    <!-- Conexão com o backend (login, chamadas à API e funções comuns) -->
+    <script src="../js/api.js"></script>
     <script>
         // ================= Felipe | JS | Dados =================
-        // Usa do js/mock.js (formato do contrato-api.md):
-        //   AREAS_MOCK:     { id, nome, capacidade }
-        //   RESERVAS_MOCK:  { id, morador: "João Silva", areaComum: "Quadra", inicio, fim, status: "SOLICITADA"|"CONFIRMADA"|"CANCELADA" }
-        //   MORADORES_MOCK: para o select de moradores e para saber quem está inadimplente
-        // Se o mock.js não carregar, a página abre vazia, sem erro
-        const areas = typeof AREAS_MOCK !== "undefined" ? AREAS_MOCK : [];
-        const reservas = typeof RESERVAS_MOCK !== "undefined" ? RESERVAS_MOCK : [];
-        const moradores = typeof MORADORES_MOCK !== "undefined" ? MORADORES_MOCK : [];
- 
-        // ================= Felipe | JS | Funções de apoio =================
-        function proximoId(lista) {
-            return lista.reduce((max, item) => Math.max(max, item.id), 0) + 1;
-        }
-        // "2026-11-10T18:00" -> "10/11/2026 18:00"
-        function formatarDataHora(iso) {
-            if (!iso) return "-";
-            const [data, hora] = iso.split("T");
-            const [ano, mes, dia] = data.split("-");
-            return `${dia}/${mes}/${ano}${hora ? " " + hora.slice(0, 5) : ""}`;
-        }
- // evita que texto vire HTML na tabela
-        function esc(texto) {
-            return String(texto ?? "").replace(/[&<>"']/g, c => ({
-                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-            }[c]));
-        }
-        // toast: tipo = "sucesso" | "erro"
-        function mostrarToast(mensagem, tipo = "sucesso") {
-            let area = document.querySelector(".toast-area");
-            if (!area) {
-                area = document.createElement("div");
-                area.className = "toast-area";
-                document.body.appendChild(area);
-            }
-            const toast = document.createElement("div");
-            toast.className = `toast toast-${tipo}`;
-            toast.textContent = mensagem;
-            area.appendChild(toast);
-            setTimeout(() => toast.classList.add("saindo"), 3200);
-            setTimeout(() => toast.remove(), 3600);
-        }
+        // Vêm do backend:
+        //   GET   /api/areas                     -> [{ id, nome, capacidade, descricao, ativa }]
+        //   GET   /api/reservas/minhas (morador) | /api/reservas (síndico/porteiro)
+        //         -> [{ id, moradorId, morador, unidade, areaId, area, inicio, fim, status, numeroConvidados }]
+        //   POST  /api/reservas (morador)        { areaId, inicio, fim, numeroConvidados }
+        //   PATCH /api/reservas/{id}/confirmar   (síndico)
+        //   PATCH /api/reservas/{id}/cancelar    (síndico, ou o morador dono)
+        // As regras (conflito de horário, inadimplente, capacidade) são checadas no backend.
+        const usuario = protegerPagina(["MORADOR", "SINDICO", "PORTEIRO"]);
+        const perfil = usuario.perfil;
+
+        let areas = [];
+        let reservas = [];
+
         // ================= Felipe | JS | Página: reservas =================
         const areasContainer = document.getElementById("areas");
         const areaNome = document.getElementById("areaSelecionadaNome");
-        const selectMorador = document.getElementById("morador");
         const form = document.getElementById("formReserva");
         const tabela = document.getElementById("tabelaReservas");
- 
+
         const STATUS = {
             SOLICITADA: { texto: "Solicitada", classe: "badge-solicitada" },
             CONFIRMADA: { texto: "Confirmada", classe: "badge-confirmada" },
             CANCELADA:  { texto: "Cancelada",  classe: "badge-cancelada" }
         };
- 
-        let areaSelecionada = null; // nome da área, igual ao campo areaComum da reserva
+
+        // só o morador faz reserva (para ele mesmo)
+        if (perfil !== "MORADOR") document.getElementById("cardNovaReserva").remove();
+
+        let areaSelecionada = null; // objeto da área escolhida
 
         // ---------- Felipe | JS | cards de área ----------
         function renderizarAreas() {
             areasContainer.innerHTML = areas.map(a => `
-                <button type="button" class="area-card ${a.nome === areaSelecionada ? "selecionada" : ""}" data-nome="${esc(a.nome)}">
+                <button type="button" class="area-card ${a.id === areaSelecionada?.id ? "selecionada" : ""}" data-id="${a.id}">
                     <span class="area-nome">${esc(a.nome)}</span>
                     <span class="area-capacidade">Capacidade: ${a.capacidade} pessoas</span>
                 </button>
             `).join("");
         }
-         areasContainer.addEventListener("click", (e) => {
+        areasContainer.addEventListener("click", (e) => {
             const card = e.target.closest(".area-card");
-            if (!card) return;
-            areaSelecionada = card.dataset.nome;
-            areaNome.textContent = areaSelecionada;
+            if (!card || perfil !== "MORADOR") return;
+            areaSelecionada = areas.find(a => a.id === Number(card.dataset.id));
+            areaNome.textContent = areaSelecionada.nome;
             renderizarAreas();
         });
-         // ---------- Felipe | JS | select de moradores (só ativos) ----------
-        selectMorador.innerHTML = `<option value="">Selecione o morador</option>` +
-            moradores
-                .filter(m => m.status === "ATIVO")
-                .map(m => `<option value="${m.id}">${esc(m.nome)}${m.unidade ? " (" + esc(m.unidade.nome) + ")" : ""}</option>`)
-                .join("");
-                // ---------- Felipe | JS | regras de reserva ----------
- 
-        // RN04: conflita se sobrepõe uma reserva NÃO cancelada da mesma área
-        function temConflito(areaComum, inicio, fim) {
-            return reservas.some(r =>
-                r.areaComum === areaComum &&
-                r.status !== "CANCELADA" &&
-                r.inicio < fim && inicio < r.fim
-            );
-        }
-  form.addEventListener("submit", (e) => {
+
+        // ---------- Felipe | JS | nova reserva ----------
+        if (perfil === "MORADOR") form.addEventListener("submit", async (e) => {
             e.preventDefault();
- 
-            const morador = moradores.find(m => m.id === Number(selectMorador.value));
-            const inicio = document.getElementById("inicio").value;
+
+            const inicio = document.getElementById("inicio").value;   // "2026-12-10T18:00"
             const fim = document.getElementById("fim").value;
- 
+            const convidados = document.getElementById("convidados").value;
+
             if (!areaSelecionada) {
                 mostrarToast("Selecione uma área comum", "erro");
                 return;
@@ -186,85 +147,88 @@
                 mostrarToast("Período da reserva é inválido", "erro");
                 return;
             }
-            // MoradorInadimplente.podeReservar() -> taxaPendente <= 0
-            if (morador.taxaPendente > 0) {
-                mostrarToast(`${morador.nome} não pode reservar: há taxa pendente (inadimplente)`, "erro");
-                return;
+
+            try {
+                await api("/api/reservas", {
+                    metodo: "POST",
+                    corpo: {
+                        areaId: areaSelecionada.id,
+                        inicio,
+                        fim,
+                        numeroConvidados: convidados === "" ? null : Number(convidados)
+                    }
+                });
+                mostrarToast(`Reserva de ${areaSelecionada.nome} solicitada`);
+                form.reset();
+                await carregarReservas();
+            } catch (erro) {
+                // ex.: "Área comum já reservada nesse período." / "Morador com taxa pendente..."
+                mostrarToast(erro.message, "erro");
             }
-            if (temConflito(areaSelecionada, inicio, fim)) {
-                mostrarToast("Área comum já reservada nesse período", "erro");
-                return;
-            }
- 
-            reservas.push({
-                id: proximoId(reservas),
-                morador: morador.nome,
-                areaComum: areaSelecionada,
-                inicio,
-                fim,
-                status: "SOLICITADA"
-            });
- 
-            mostrarToast(`Reserva de ${areaSelecionada} solicitada`);
-            form.reset();
-            renderizarTabela();
         });
-         // ---------- Felipe | JS | tabela ----------
+
+        // ---------- Felipe | JS | tabela ----------
         function renderizarTabela() {
             if (reservas.length === 0) {
                 tabela.innerHTML = `<tr><td colspan="6" class="vazio">Nenhuma reserva</td></tr>`;
                 return;
             }
- 
-            const lista = [...reservas].sort((a, b) => a.inicio.localeCompare(b.inicio));
- 
-            tabela.innerHTML = lista.map(r => {
+
+            tabela.innerHTML = reservas.map(r => {
                 const status = STATUS[r.status] || { texto: r.status, classe: "" };
                 // RN06: só confirma o que está SOLICITADA | RN07: não cancela o que já está CANCELADA
-                const podeConfirmar = r.status === "SOLICITADA";
-                const podeCancelar = r.status !== "CANCELADA";
+                const podeConfirmar = perfil === "SINDICO" && r.status === "SOLICITADA";
+                const podeCancelar = perfil !== "PORTEIRO" && r.status !== "CANCELADA";
+                const acoes = perfil === "PORTEIRO" ? "-" : `
+                    <div class="acoes">
+                        ${perfil === "SINDICO" ? `<button class="btn btn-secundario btn-pequeno" data-acao="confirmar" data-id="${r.id}" ${podeConfirmar ? "" : "disabled"}>Confirmar</button>` : ""}
+                        <button class="btn btn-perigo btn-pequeno" data-acao="cancelar" data-id="${r.id}" ${podeCancelar ? "" : "disabled"}>Cancelar</button>
+                    </div>`;
                 return `
                     <tr>
-                        <td>${esc(r.morador)}</td>
-                        <td>${esc(r.areaComum)}</td>
+                        <td>${esc(r.morador)}${r.unidade ? " (" + esc(r.unidade) + ")" : ""}</td>
+                        <td>${esc(r.area)}</td>
                         <td>${formatarDataHora(r.inicio)}</td>
                         <td>${formatarDataHora(r.fim)}</td>
                         <td><span class="badge ${status.classe}">${esc(status.texto)}</span></td>
-                        <td>
-                            <div class="acoes">
-                                <button class="btn btn-secundario btn-pequeno" data-acao="confirmar" data-id="${r.id}" ${podeConfirmar ? "" : "disabled"}>Confirmar</button>
-                                <button class="btn btn-perigo btn-pequeno" data-acao="cancelar" data-id="${r.id}" ${podeCancelar ? "" : "disabled"}>Cancelar</button>
-                            </div>
-                        </td>
+                        <td>${acoes}</td>
                     </tr>
                 `;
             }).join("");
         }
- tabela.addEventListener("click", (e) => {
+
+        tabela.addEventListener("click", async (e) => {
             const botao = e.target.closest("button[data-acao]");
             if (!botao || botao.disabled) return;
-            const reserva = reservas.find(r => r.id === Number(botao.dataset.id));
- 
-            if (botao.dataset.acao === "confirmar") {
-                if (reserva.status !== "SOLICITADA") {
-                    mostrarToast("Só é possível confirmar uma reserva solicitada", "erro");
-                    return;
-                }
-                reserva.status = "CONFIRMADA";
-                mostrarToast("Reserva confirmada");
-            } else if (botao.dataset.acao === "cancelar") {
-                if (reserva.status === "CANCELADA") {
-                    mostrarToast("Reserva já está cancelada", "erro");
-                    return;
-                }
-                reserva.status = "CANCELADA";
-                mostrarToast("Reserva cancelada");
+            const acao = botao.dataset.acao; // "confirmar" | "cancelar"
+            botao.disabled = true;
+            try {
+                await api(`/api/reservas/${botao.dataset.id}/${acao}`, { metodo: "PATCH" });
+                mostrarToast(acao === "confirmar" ? "Reserva confirmada" : "Reserva cancelada");
+                await carregarReservas();
+            } catch (erro) {
+                mostrarToast(erro.message, "erro");
+                botao.disabled = false;
             }
-            renderizarTabela();
         });
- 
-        renderizarAreas();
-        renderizarTabela();
+
+        // ---------- Felipe | JS | carregar do backend ----------
+        async function carregarReservas() {
+            reservas = await api(perfil === "MORADOR" ? "/api/reservas/minhas" : "/api/reservas");
+            renderizarTabela();
+        }
+
+        async function carregar() {
+            try {
+                areas = await api("/api/areas");
+                renderizarAreas();
+                await carregarReservas();
+            } catch (erro) {
+                tabela.innerHTML = `<tr><td colspan="6" class="vazio">${esc(erro.message)}</td></tr>`;
+            }
+        }
+
+        carregar();
     </script>
 </body>
 </html>

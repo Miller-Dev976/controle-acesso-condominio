@@ -30,6 +30,13 @@ public final class Dtos {
     public record UsuarioResp(long id, String nome, String cpf, String email, String perfil, boolean ativo,
                               Long unidadeId, String unidade, BigDecimal taxaPendente) {}
 
+    /** Edição de dados cadastrais (sem senha e sem perfil). unidadeId só vale para MORADOR. */
+    public record EdicaoUsuario(
+            @NotBlank String nome,
+            @NotBlank @Pattern(regexp = CPF, message = "CPF deve estar no formato 000.000.000-00") String cpf,
+            @NotBlank @Email String email,
+            Long unidadeId) {}
+
     public record AtivoReq(boolean ativo) {}
 
     public record ValorReq(@NotNull @Positive BigDecimal valor) {}

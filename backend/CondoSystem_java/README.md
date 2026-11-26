@@ -7,6 +7,7 @@ Spring Boot 3 (Java 17) + MySQL 8. As classes originais (`Morador`, `MoradorInad
 2. Ajuste usuário/senha em `src/main/resources/application.properties` (ou variáveis `DB_USER` / `DB_PASSWORD`).
 3. **Apague o `module-info.java` do projeto** (o Spring Boot não funciona com módulos JPMS vazios).
 4. `mvn spring-boot:run` → http://localhost:8080
+5. Front-end da pasta `frontend/` do repositório: **http://localhost:8080/app/index.html** (servido pelo próprio Spring, lendo `../../frontend`; troque com `condosystem.frontend-dir` se rodar de outra pasta). Também funciona pelo Live Server do VS Code (CORS liberado para `localhost` e `127.0.0.1`).
 
 Usuários de exemplo (senha `Senha@123`): `sindico@condo.com`, `porteiro@condo.com`, `joao@condo.com`, `maria@condo.com` (inadimplente, R$ 150).
 
@@ -30,6 +31,7 @@ Usuários de exemplo (senha `Senha@123`): `sindico@condo.com`, `porteiro@condo.c
 | GET | `/api/unidades/publicas` | público |
 | GET | `/api/auth/me` | logado |
 | GET/POST | `/api/usuarios` (`?perfil=`, `?inadimplentes=true`) | síndico (GET também porteiro) |
+| PUT | `/api/usuarios/{id}` (nome, cpf, email, unidadeId) | síndico |
 | PATCH | `/api/usuarios/{id}/ativo` | síndico |
 | POST | `/api/usuarios/{id}/taxa` · `/quitar` | síndico |
 | GET/POST | `/api/unidades` | logado / síndico |

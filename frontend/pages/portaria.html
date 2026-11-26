@@ -1,45 +1,212 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Condo Access - Portaria</title>
-    <link href="https://fonts.googleapis.com/css?family=Jost" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css?family=Jost:400,500,600,700" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
-    <style>
-        .campo-busca{
-            padding: 1200px;
-            align-items: center;
-            justify-content: center;
-        }
-
-    </style>
 </head>
 <body>
 
     <header>
-            <div class="menu-container">
-                <div class="logo-titulo">CondoAccess</div>
-                <nav class="menu">
-                    <a href="portaria.html" class="ativo">Portaria</a>
-                    <a href="dashboard.html">Dashboard</a>
-                    <a href="moradores.html">Moradores</a>
-                    <a href="visitantes.html">Visitantes</a>
-                    <a href="historico.html">Histórico</a>
-                </nav>
-            </div>
-
-            <button class="botao-sair">Sair</button>
+        <div class="menu-container">
+            <div class="logo-titulo">CondoAccess</div>
+            <nav class="menu">
+                <a href="portaria.html" class="ativo">Portaria</a>
+                <a href="dashboard.html">Dashboard</a>
+                <a href="moradores.html">Moradores</a>
+                <a href="visitantes.html">Visitantes</a>
+                <a href="historico.html">Histórico</a>
+                <a href="reservas.html">Reservas</a>
+            </nav>
+        </div>
+        <button class="botao-sair">Sair</button>
     </header>
 
-    <div class="campo-buscar">
-        <div>
-            <h1>Busca Rápida</h1>
+    <main class="conteudo">
+        <div class="topo-pagina">
+            <div>
+                <h1>Portaria</h1>
+                <p>Entrada e saída de visitantes</p>
+            </div>
+            <div class="topo-acoes">
+                <input type="search" class="input-busca" id="busca" placeholder="Busca rápida: nome, documento ou unidade">
+            </div>
         </div>
-    </div>
-    
-    <div class="tabela">
 
-    </div>
+        <!-- Registrar entrada (só porteiro) -->
+        <section class="card" id="cardEntrada">
+            <h2>Registrar entrada</h2>
+            <form id="formEntrada">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="nome">Nome do visitante</label>
+                        <input type="text" id="nome" placeholder="Nome completo" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="documento">Documento</label>
+                        <input type="text" id="documento" placeholder="RG ou CPF">
+                    </div>
+                    <div class="form-group">
+                        <label for="unidade">Unidade</label>
+                        <select id="unidade" required></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="reserva">Convidado de reserva (hoje)</label>
+                        <select id="reserva"></select>
+                    </div>
+                </div>
+                <div class="form-acoes">
+                    <button type="submit" class="btn btn-primario">Registrar entrada</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="card">
+            <h2>No condomínio agora</h2>
+            <p class="contador"><strong id="contador">0</strong> visitantes sem saída registrada</p>
+            <div class="tabela-container">
+                <table class="tabela">
+                    <thead>
+                        <tr>
+                            <th>Entrada</th>
+                            <th>Visitante</th>
+                            <th>Documento</th>
+                            <th>Unidade</th>
+                            <th>Porteiro</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabelaAbertos"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="../js/api.js"></script>
+    <script>
+        // Backend:
+        //   GET   /api/acessos?somenteAbertos=true   (porteiro, síndico)
+        //   POST  /api/acessos { nomeVisitante, documento, unidadeId, reservaId }   (porteiro)
+        //   PATCH /api/acessos/{id}/saida   (porteiro)
+        //   GET   /api/reservas?data=AAAA-MM-DD&status=CONFIRMADA   (convidados de reserva)
+        const usuario = protegerPagina(["PORTEIRO", "SINDICO"]);
+        const ehPorteiro = usuario.perfil === "PORTEIRO";
+
+        const form = document.getElementById("formEntrada");
+        const selectUnidade = document.getElementById("unidade");
+        const selectReserva = document.getElementById("reserva");
+        const tabela = document.getElementById("tabelaAbertos");
+        const contador = document.getElementById("contador");
+        const campoBusca = document.getElementById("busca");
+
+        let unidades = [];
+        let reservasHoje = [];
+        let abertos = [];
+
+        if (!ehPorteiro) document.getElementById("cardEntrada").remove(); // síndico só acompanha
+
+        // ---------- selects ----------
+        function renderizarSelects() {
+            selectUnidade.innerHTML = `<option value="">Selecione a unidade</option>` +
+                unidades.map(u => `<option value="${u.id}">${esc(u.numero)}</option>`).join("");
+            selectReserva.innerHTML = `<option value="">Nenhuma</option>` +
+                reservasHoje.map(r => `<option value="${r.id}">${esc(r.area)} · ${esc(r.morador)} (${esc(r.unidade)}) ${formatarDataHora(r.inicio).slice(11)}-${formatarDataHora(r.fim).slice(11)}</option>`).join("");
+        }
+
+        // escolheu uma reserva -> a unidade é a do morador que reservou
+        selectReserva.addEventListener("change", () => {
+            const r = reservasHoje.find(x => x.id === Number(selectReserva.value));
+            if (!r) return;
+            const u = unidades.find(x => x.numero === r.unidade);
+            if (u) selectUnidade.value = u.id;
+        });
+
+        // ---------- tabela ----------
+        function renderizarTabela() {
+            const termo = campoBusca.value.trim().toLowerCase();
+            const lista = abertos.filter(a =>
+                a.nomeVisitante.toLowerCase().includes(termo) ||
+                (a.documento || "").toLowerCase().includes(termo) ||
+                a.unidade.toLowerCase().includes(termo)
+            );
+            contador.textContent = abertos.length;
+            if (lista.length === 0) {
+                tabela.innerHTML = `<tr><td colspan="6" class="vazio">Ninguém no condomínio${termo ? " com essa busca" : ""}</td></tr>`;
+                return;
+            }
+            tabela.innerHTML = lista.map(a => `
+                <tr>
+                    <td>${formatarDataHora(a.entrada)}</td>
+                    <td>${esc(a.nomeVisitante)}${a.reservaId ? ' <span class="badge badge-confirmada">Reserva</span>' : ""}</td>
+                    <td>${esc(a.documento) || "-"}</td>
+                    <td>${esc(a.unidade)}</td>
+                    <td>${esc(a.porteiro)}</td>
+                    <td>${ehPorteiro
+                        ? `<button class="btn btn-perigo btn-pequeno" data-id="${a.id}">Registrar saída</button>`
+                        : "-"}</td>
+                </tr>
+            `).join("");
+        }
+        campoBusca.addEventListener("input", renderizarTabela);
+
+        tabela.addEventListener("click", async (e) => {
+            const botao = e.target.closest("button[data-id]");
+            if (!botao) return;
+            botao.disabled = true;
+            try {
+                const a = await api(`/api/acessos/${botao.dataset.id}/saida`, { metodo: "PATCH" });
+                mostrarToast(`Saída de ${a.nomeVisitante} registrada`);
+                await carregarAbertos();
+            } catch (erro) {
+                mostrarToast(erro.message, "erro");
+                botao.disabled = false;
+            }
+        });
+
+        // ---------- registrar entrada ----------
+        form?.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const corpo = {
+                nomeVisitante: document.getElementById("nome").value.trim(),
+                documento: document.getElementById("documento").value.trim() || null,
+                unidadeId: Number(selectUnidade.value),
+                reservaId: Number(selectReserva.value) || null
+            };
+            try {
+                await api("/api/acessos", { metodo: "POST", corpo });
+                mostrarToast(`Entrada de ${corpo.nomeVisitante} registrada`);
+                form.reset();
+                document.getElementById("nome").focus();
+                await carregarAbertos();
+            } catch (erro) {
+                mostrarToast(erro.message, "erro");
+            }
+        });
+
+        // ---------- carregar do backend ----------
+        async function carregarAbertos() {
+            abertos = await api("/api/acessos?somenteAbertos=true");
+            renderizarTabela();
+        }
+
+        async function carregar() {
+            try {
+                if (ehPorteiro) {
+                    [unidades, reservasHoje] = await Promise.all([
+                        api("/api/unidades"),
+                        api(`/api/reservas?data=${hojeISO()}&status=CONFIRMADA`)
+                    ]);
+                    renderizarSelects();
+                }
+                await carregarAbertos();
+            } catch (erro) {
+                tabela.innerHTML = `<tr><td colspan="6" class="vazio">${esc(erro.message)}</td></tr>`;
+            }
+        }
+
+        carregar();
+    </script>
 </body>
 </html>

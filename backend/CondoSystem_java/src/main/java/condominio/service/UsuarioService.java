@@ -98,6 +98,27 @@ public class UsuarioService extends BaseService {
         return jdbc.query(sql.toString(), MAPPER, args.toArray());
     }
 
+    @Transactional
+    public UsuarioResp editar(long id, EdicaoUsuario e) {
+        UsuarioResp atual = buscar(id);
+        boolean morador = PerfilUsuario.MORADOR.name().equals(atual.perfil());
+        if (morador) {
+            if (e.unidadeId() == null) {
+                throw new IllegalArgumentException("Morador precisa pertencer a uma unidade.");
+            }
+            Integer existe = jdbc.queryForObject("SELECT COUNT(*) FROM unidade WHERE id = ?", Integer.class, e.unidadeId());
+            if (existe == null || existe == 0) {
+                throw new NoSuchElementException("Unidade não encontrada.");
+            }
+        }
+        jdbc.update("UPDATE usuario SET nome = ?, cpf = ?, email = ? WHERE id = ?",
+                e.nome().trim(), e.cpf(), e.email().trim().toLowerCase(), id);
+        if (morador) {
+            jdbc.update("UPDATE morador SET unidade_id = ? WHERE usuario_id = ?", e.unidadeId(), id);
+        }
+        return buscar(id);
+    }
+
     public void definirAtivo(long id, boolean ativo) {
         if (jdbc.update("UPDATE usuario SET ativo = ? WHERE id = ?", ativo, id) == 0) {
             throw new NoSuchElementException("Usuário não encontrado.");

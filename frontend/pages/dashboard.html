@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Condo Access - Dashboard</title>
+    <link href="https://fonts.googleapis.com/css?family=Jost:400,500,600,700" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .indicadores {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        .indicador {
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+            padding: 18px 20px;
+            text-decoration: none;
+            color: #333;
+        }
+        .indicador strong {
+            display: block;
+            font-size: 30px;
+            line-height: 1.1;
+        }
+        .indicador span {
+            font-size: 13px;
+            color: #777;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="menu-container">
+            <div class="logo-titulo">CondoAccess</div>
+            <nav class="menu">
+                <a href="portaria.html">Portaria</a>
+                <a href="dashboard.html" class="ativo">Dashboard</a>
+                <a href="moradores.html">Moradores</a>
+                <a href="visitantes.html">Visitantes</a>
+                <a href="historico.html">Histórico</a>
+                <a href="reservas.html">Reservas</a>
+            </nav>
+        </div>
+        <button class="botao-sair">Sair</button>
+    </header>
+
+    <main class="conteudo">
+        <div class="topo-pagina">
+            <div>
+                <h1>Dashboard</h1>
+                <p id="saudacao">Resumo do condomínio</p>
+            </div>
+        </div>
+
+        <div class="indicadores">
+            <a class="indicador" href="moradores.html"><strong id="qtdMoradores">-</strong><span>moradores ativos</span></a>
+            <a class="indicador" href="moradores.html"><strong id="qtdAprovar">-</strong><span>cadastros aguardando aprovação</span></a>
+            <a class="indicador" href="moradores.html"><strong id="qtdInadimplentes">-</strong><span>moradores inadimplentes</span></a>
+            <a class="indicador" href="reservas.html"><strong id="qtdSolicitadas">-</strong><span>reservas para confirmar</span></a>
+            <a class="indicador" href="portaria.html"><strong id="qtdDentro">-</strong><span>visitantes no condomínio agora</span></a>
+        </div>
+
+        <section class="card">
+            <h2>Reservas aguardando confirmação</h2>
+            <div class="tabela-container">
+                <table class="tabela">
+                    <thead>
+                        <tr>
+                            <th>Morador</th>
+                            <th>Área</th>
+                            <th>Início</th>
+                            <th>Fim</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabelaSolicitadas"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script src="../js/api.js"></script>
+    <script>
+        // Painel do síndico. Usa:
+        //   GET /api/usuarios?perfil=MORADOR, GET /api/reservas?status=SOLICITADA,
+        //   GET /api/acessos?somenteAbertos=true, PATCH /api/reservas/{id}/confirmar
+        const usuario = protegerPagina(["SINDICO"]);
+        document.getElementById("saudacao").textContent = `Olá, ${usuario.nome}. Resumo do condomínio`;
+
+        const tabela = document.getElementById("tabelaSolicitadas");
+
+        function renderizarSolicitadas(lista) {
+            if (lista.length === 0) {
+                tabela.innerHTML = `<tr><td colspan="5" class="vazio">Nenhuma reserva pendente</td></tr>`;
+                return;
+            }
+            tabela.innerHTML = lista.map(r => `
+                <tr>
+                    <td>${esc(r.morador)} (${esc(r.unidade)})</td>
+                    <td>${esc(r.area)}</td>
+                    <td>${formatarDataHora(r.inicio)}</td>
+                    <td>${formatarDataHora(r.fim)}</td>
+                    <td>
+                        <div class="acoes">
+                            <button class="btn btn-secundario btn-pequeno" data-acao="confirmar" data-id="${r.id}">Confirmar</button>
+                            <button class="btn btn-perigo btn-pequeno" data-acao="cancelar" data-id="${r.id}">Cancelar</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join("");
+        }
+
+        tabela.addEventListener("click", async (e) => {
+            const botao = e.target.closest("button[data-acao]");
+            if (!botao) return;
+            botao.disabled = true;
+            try {
+                await api(`/api/reservas/${botao.dataset.id}/${botao.dataset.acao}`, { metodo: "PATCH" });
+                mostrarToast(botao.dataset.acao === "confirmar" ? "Reserva confirmada" : "Reserva cancelada");
+                await carregar();
+            } catch (erro) {
+                mostrarToast(erro.message, "erro");
+                botao.disabled = false;
+            }
+        });
+
+        async function carregar() {
+            try {
+                const [moradores, solicitadas, abertos] = await Promise.all([
+                    api("/api/usuarios?perfil=MORADOR"),
+                    api("/api/reservas?status=SOLICITADA"),
+                    api("/api/acessos?somenteAbertos=true")
+                ]);
+                document.getElementById("qtdMoradores").textContent = moradores.filter(m => m.ativo).length;
+                document.getElementById("qtdAprovar").textContent = moradores.filter(m => !m.ativo).length;
+                document.getElementById("qtdInadimplentes").textContent = moradores.filter(m => m.taxaPendente > 0).length;
+                document.getElementById("qtdSolicitadas").textContent = solicitadas.length;
+                document.getElementById("qtdDentro").textContent = abertos.length;
+                renderizarSolicitadas(solicitadas);
+            } catch (erro) {
+                tabela.innerHTML = `<tr><td colspan="5" class="vazio">${esc(erro.message)}</td></tr>`;
+            }
+        }
+
+        carregar();
+    </script>
+</body>
+</html>

@@ -39,6 +39,13 @@ public class UsuarioController {
         return service.cadastrar(n);
     }
 
+    /** Edita nome, CPF, e-mail e (para morador) a unidade. */
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('SINDICO')")
+    public UsuarioResp editar(@PathVariable long id, @Valid @RequestBody EdicaoUsuario e) {
+        return service.editar(id, e);
+    }
+
     /** Aprova (ativo=true) ou bloqueia (ativo=false) um usuário. */
     @PatchMapping("/{id}/ativo")
     @PreAuthorize("hasRole('SINDICO')")
