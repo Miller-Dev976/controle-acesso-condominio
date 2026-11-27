@@ -13,7 +13,7 @@
 
 ---
 
-## 1. Visão Geral do Projeto (Elevator Pitch)
+## 1. Visão Geral do Projeto
 
 O CondoAccess é um sistema web que substitui o caderno de portaria e as planilhas
 soltas por um registro digital, rastreável e consultável de tudo o que acontece na
