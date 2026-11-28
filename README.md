@@ -8,8 +8,8 @@
 | Nome do Aluno | Matrícula / RA | Papel Principal |
 |---|---|---|
 | Miller Alan ([@Miller-Dev976](https://github.com/Miller-Dev976)) | 3024101372 | Scrum Master · Front-end e Banco de Dados |
-| Kamilly Carvalho Neri ([@DesenvoloperGirl](https://github.com/DesenvoloperGirl)) | [RA] | Back-end (Java / Spring Boot) |
-| Felipe ([@Lipe1429](https://github.com/Lipe1429)) | [RA] | Front-end / UI-UX |
+| Kamilly Carvalho Neri ([@DesenvoloperGirl](https://github.com/DesenvoloperGirl)) | [3024100709] | Back-end (Java / Spring Boot) |
+| Felipe ([@Lipe1429](https://github.com/Lipe1429)) | [3024100844] | Front-end / UI-UX |
 
 ---
 
